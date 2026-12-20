@@ -12,7 +12,7 @@ from commands.exchange import (
     product_name_autocomplete,
     purchase_result_view,
 )
-from utils.views import error_view, success_view, warn_view, info_view
+from utils.views import error_view, success_view, warn_view, info_view, pt
 
 log = logging.getLogger("lumia-campus-bot.products")
 
@@ -34,7 +34,7 @@ class ProductSystem(commands.Cog):
         for name, cost, _image in result:
             qty = stock.get(name, 0)
             stock_text = "품절" if qty == 0 else f"재고 {qty}개"
-            text += f"**{name}** {cost}P, {stock_text}\n"
+            text += f"**{name}** {pt(cost)}, {stock_text}\n"
         await interaction.followup.send(view=info_view(text), ephemeral=True)
 
     @app_commands.command(name="상품_추가", description="상품을 추가합니다.")
@@ -70,7 +70,7 @@ class ProductSystem(commands.Cog):
                 )
             return
         await interaction.followup.send(
-            view=success_view(f"상품을 추가했습니다: **{name}**, **{price}P**"),
+            view=success_view(f"상품을 추가했습니다: **{name}**, **{pt(price)}**"),
             ephemeral=True,
         )
         await refresh_dashboard(self.bot)

@@ -58,3 +58,8 @@ class ExpiringLayoutView(discord.ui.LayoutView):
             await self.message.edit(view=self)
         except discord.HTTPException:
             pass
+
+
+def pt(value) -> str:
+    """포인트를 3,000P처럼 자릿점을 넣어 표시"""
+    return f"{value:,}P" if isinstance(value, int) else f"{value}P"

@@ -5,7 +5,7 @@ from discord import app_commands
 from discord.ext import commands
 from repository.point_repository import *
 from commands.exchange import _handle_point_check
-from utils.views import error_view, success_view, warn_view, info_view
+from utils.views import error_view, success_view, warn_view, info_view, pt
 
 log = logging.getLogger("lumia-campus-bot.points")
 
@@ -33,7 +33,7 @@ class PointSystem(commands.Cog):
             view=info_view(
                 f"## 📊 포인트 조회\n\n"
                 f"**{member.display_name}**님의 보유 포인트\n"
-                f"# {result}P"
+                f"# {pt(result)}"
             ),
             ephemeral=True,
         )
@@ -68,8 +68,8 @@ class PointSystem(commands.Cog):
         log.info("[포인트 추가] user=%s amount=%s 잔여=%sP by=%s", member.id, points, result, interaction.user.id)
         await interaction.followup.send(
             view=success_view(
-                f"**{member.display_name}**님에게 **{points}P**를 추가했습니다.\n"
-                f"현재 포인트: **{result}P**"
+                f"**{member.display_name}**님에게 **{pt(points)}**를 추가했습니다.\n"
+                f"현재 포인트: **{pt(result)}**"
             ),
             ephemeral=True,
         )
@@ -89,8 +89,8 @@ class PointSystem(commands.Cog):
             log.info("[포인트 차감] user=%s amount=%s 잔여=%sP by=%s", member.id, points, result, interaction.user.id)
             await interaction.followup.send(
                 view=success_view(
-                    f"**{member.display_name}**님의 포인트에서 **{points}P**를 차감했습니다.\n"
-                    f"현재 포인트: **{result}P**"
+                    f"**{member.display_name}**님의 포인트에서 **{pt(points)}**를 차감했습니다.\n"
+                    f"현재 포인트: **{pt(result)}**"
                 ),
                 ephemeral=True,
             )
@@ -142,7 +142,7 @@ class PointSystem(commands.Cog):
             await interaction.followup.send(
                 view=success_view(
                     f"**{member.display_name}**님의 포인트를 변경했습니다.\n"
-                    f"이전 **{prev}P**, 현재 **{points}P**"
+                    f"이전 **{pt(prev)}**, 현재 **{pt(points)}**"
                 ),
                 ephemeral=True,
             )

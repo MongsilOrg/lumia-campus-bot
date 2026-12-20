@@ -13,6 +13,7 @@ from discord.utils import escape_markdown
 
 from utils.config import get_config
 from utils.views import (
+    pt,
     ExpiringLayoutView,
     view as _view,
     loading_view as _loading_view,
@@ -84,7 +85,7 @@ def _coupon_view(
     heading: str, message: str, code: str, points, colour: discord.Colour
 ) -> discord.ui.LayoutView:
     return _view(
-        f"## {heading}\n\n{message}\n# {code}\n\n잔여 포인트: **{points}P**",
+        f"## {heading}\n\n{message}\n# {code}\n\n잔여 포인트: **{pt(points)}**",
         colour,
     )
 
@@ -157,10 +158,10 @@ class DashboardView(discord.ui.LayoutView):
                 qty = stock.get(name, 0)
                 if qty == 0:
                     stock_text = "-# ⚠️ 품절"
-                    text = discord.ui.TextDisplay(f"~~**{name}**~~ ~~{cost}P~~\n{stock_text}")
+                    text = discord.ui.TextDisplay(f"~~**{name}**~~ ~~{pt(cost)}~~\n{stock_text}")
                 else:
                     stock_text = f"-# 재고 {qty}개"
-                    text = discord.ui.TextDisplay(f"**{name}** {cost}P\n{stock_text}")
+                    text = discord.ui.TextDisplay(f"**{name}** {pt(cost)}\n{stock_text}")
                 if image:
                     container.add_item(
                         discord.ui.Section(
@@ -247,7 +248,7 @@ async def _handle_point_check(interaction: discord.Interaction) -> None:
         view=_view(
             f"## 📊 포인트 조회\n\n"
             f"**{nickname}**님의 보유 포인트\n"
-            f"# {points}P",
+            f"# {pt(points)}",
             discord.Colour.blue(),
         ),
         ephemeral=True,
@@ -340,6 +341,7 @@ async def _handle_buy_start(interaction: discord.Interaction) -> None:
         )
         return
 
+    products = [p for p in products if stock.get(p[0], 0) > 0]
     if not products:
         await interaction.followup.send(
             view=_error_view("현재 구매 가능한 상품이 없습니다."), ephemeral=True
@@ -364,15 +366,14 @@ def _make_product_select_view(
     container.add_item(
         discord.ui.TextDisplay(
             f"## 🛒 상품 구매\n\n"
-            f"보유 포인트: **{points}P**"
+            f"보유 포인트: **{pt(points)}**"
         )
     )
 
     row = discord.ui.ActionRow()
     options = []
     for name, cost, _image in products:
-        qty = stock.get(name, 0)
-        desc = f"{cost}P, 품절" if qty == 0 else f"{cost}P, 재고 {qty}개"
+        desc = f"{pt(cost)}, 재고 {stock[name]}개"
         options.append(discord.SelectOption(label=name, description=desc, value=name))
     select = discord.ui.Select(placeholder="상품을 선택해주세요", options=options)
 
@@ -426,8 +427,8 @@ def _make_buy_confirm_view(
         f"## 🛒 구매 확인\n\n"
         f"**{nickname}**님, 아래 상품을 구매하시겠습니까?\n\n"
         f"상품: **{escape_markdown(product_name)}**\n"
-        f"상품 가격: **{product_cost}P**\n"
-        f"보유 포인트: **{points}P**"
+        f"상품 가격: **{pt(product_cost)}**\n"
+        f"보유 포인트: **{pt(points)}**"
     )
     if insufficient:
         text += "\n-# ⚠️ 포인트가 부족합니다."
