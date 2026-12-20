@@ -31,7 +31,7 @@ class PointSystem(commands.Cog):
             return
         await interaction.followup.send(
             view=info_view(
-                f"## 📊 포인트 조회\n\n"
+                f"## 포인트 조회\n\n"
                 f"**{member.display_name}**님의 보유 포인트\n"
                 f"# {pt(result)}"
             ),

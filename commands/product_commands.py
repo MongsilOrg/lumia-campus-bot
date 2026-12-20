@@ -30,7 +30,7 @@ class ProductSystem(commands.Cog):
                 view=info_view("등록된 상품이 없습니다."), ephemeral=True
             )
             return
-        text = "## 📦 상품 목록\n\n"
+        text = "## 상품 목록\n\n"
         for name, cost, _image in result:
             qty = stock.get(name, 0)
             stock_text = "품절" if qty == 0 else f"재고 {qty}개"

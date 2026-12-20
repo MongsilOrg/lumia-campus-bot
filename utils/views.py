@@ -10,15 +10,15 @@ def view(text: str, colour: discord.Colour) -> discord.ui.LayoutView:
 
 
 def error_view(text: str) -> discord.ui.LayoutView:
-    return view(f"❌ {text}", discord.Colour.red())
+    return view(text, discord.Colour.red())
 
 
 def success_view(text: str) -> discord.ui.LayoutView:
-    return view(f"✅ {text}", discord.Colour.green())
+    return view(text, discord.Colour.green())
 
 
 def warn_view(text: str) -> discord.ui.LayoutView:
-    return view(f"⚠️ {text}", discord.Colour.yellow())
+    return view(text, discord.Colour.yellow())
 
 
 def info_view(text: str) -> discord.ui.LayoutView:
@@ -26,7 +26,7 @@ def info_view(text: str) -> discord.ui.LayoutView:
 
 
 def loading_view(text: str) -> discord.ui.LayoutView:
-    return view(f"⏳ {text}", discord.Colour.light_grey())
+    return view(text, discord.Colour.light_grey())
 
 
 async def send_error(
