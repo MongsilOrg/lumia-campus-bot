@@ -1,3 +1,4 @@
+import asyncio
 import json
 from unittest.mock import AsyncMock, MagicMock
 
@@ -35,6 +36,17 @@ async def test_page_moves_from_shown_page(interaction, monkeypatch):
     interaction.response.defer.assert_awaited_once()
     assert get_log.await_args.kwargs["page"] == 2
     assert "페이지 2 / 3" in interaction.last
+
+
+async def test_double_click_moves_one_page(interaction, monkeypatch):
+    async def get_log(*_args, **_kwargs):
+        await asyncio.sleep(0)
+        return [["아이콘", "CODE"]], 60
+
+    monkeypatch.setattr(pagination_view, "get_log", get_log)
+    item = button(PaginationView(1, "이름", 1, 3), "다음")
+    await asyncio.gather(item.callback(interaction), item.callback(interaction))
+    assert len(interaction.sent) == 1
 
 
 async def test_failed_page_move_keeps_page(interaction, monkeypatch):
@@ -121,8 +133,7 @@ async def test_bot_setup(monkeypatch):
 
 
 async def test_send_failure_message(interaction):
-    error = discord.app_commands.CommandInvokeError(
-        MagicMock(), discord.HTTPException(MagicMock(status=500, reason=""), "")
-    )
-    await main.on_app_command_error(interaction, error)
-    assert "처리됐는지 확인한 뒤" in interaction.last
+    error = discord.HTTPException(MagicMock(status=500, reason=""), "")
+    await main.on_app_command_error(interaction, discord.app_commands.CommandInvokeError(MagicMock(), error))
+    await ExpiringLayoutView().on_error(interaction, error, discord.ui.Button(label="구매하기"))
+    assert ["요청이 처리됐는지 확인한 뒤" in text_of(v) for v in interaction.sent] == [True, True]

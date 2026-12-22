@@ -1,8 +1,12 @@
+import os
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import discord
 import pytest
+
+# .env가 있어도 시험 오류를 Sentry로 보내지 않음
+os.environ["SENTRY_DSN"] = ""
 
 import service.superbase
 

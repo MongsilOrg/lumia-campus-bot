@@ -33,10 +33,12 @@ def loading_view(text: str) -> discord.ui.LayoutView:
     return view(text, discord.Colour.light_grey())
 
 
-async def send_error(
-    interaction: discord.Interaction,
-    text: str = "처리 중 오류가 발생했습니다.\n다시 시도해주세요.",
-) -> None:
+async def send_error(interaction: discord.Interaction, error: Exception) -> None:
+    if isinstance(getattr(error, "original", error), discord.HTTPException):
+        # 처리는 끝나고 결과 전송만 실패했을 수 있음
+        text = "결과를 표시하지 못했습니다.\n요청이 처리됐는지 확인한 뒤 다시 시도해주세요."
+    else:
+        text = "처리 중 오류가 발생했습니다.\n다시 시도해주세요."
     v = error_view(text)
     try:
         if interaction.response.is_done():
@@ -53,7 +55,7 @@ class SafeLayoutView(discord.ui.LayoutView):
     async def on_error(self, interaction: discord.Interaction, error: Exception, item: discord.ui.Item) -> None:
         name = getattr(item, "label", None) or getattr(item, "placeholder", None) or type(item).__name__
         log.error("[화면] %s 처리 실패: user=%s", name, interaction.user.id, exc_info=error)
-        await send_error(interaction)
+        await send_error(interaction, error)
 
 
 class ExpiringLayoutView(SafeLayoutView):

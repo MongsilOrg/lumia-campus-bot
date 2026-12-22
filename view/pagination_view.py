@@ -66,6 +66,9 @@ class PaginationView(ExpiringLayoutView):
     async def _update(self, interaction: discord.Interaction, page: int):
         await interaction.response.defer()
         result, _ = await get_log(self.user_id, page=page)
+        # 연달아 누른 다른 클릭이 이미 화면을 바꿈
+        if self.is_finished():
+            return
         new_view = PaginationView(
             self.user_id, self.owner_name, page, self.total, build_purchase_lines(result, page)
         )
@@ -99,6 +102,8 @@ class ProductPaginationView(ExpiringLayoutView):
     async def _update(self, interaction: discord.Interaction, page: int):
         await interaction.response.defer()
         result, count = await get_product_log(self.product_name, page=page)
+        if self.is_finished():
+            return
         total_pages = max(1, (count + 19) // 20)
         new_view = ProductPaginationView(
             self.product_name, page, total_pages, build_buyer_lines(result, page)

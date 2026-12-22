@@ -87,11 +87,7 @@ class LumiaBot(commands.Bot):
 async def on_app_command_error(interaction: discord.Interaction, error: discord.app_commands.AppCommandError) -> None:
     name = interaction.command.qualified_name if interaction.command else "?"
     log.error("[명령] /%s 처리 실패: user=%s", name, interaction.user.id, exc_info=error)
-    if isinstance(getattr(error, "original", None), discord.HTTPException):
-        # 처리는 끝나고 결과 전송만 실패했을 수 있음
-        await send_error(interaction, "결과를 표시하지 못했습니다.\n요청이 처리됐는지 확인한 뒤 다시 시도해주세요.")
-    else:
-        await send_error(interaction)
+    await send_error(interaction, error)
 
 
 def main() -> None:
