@@ -123,7 +123,7 @@ class ProductSystem(commands.Cog):
             await interaction.followup.send(
                 view=error_view(
                     "구매 권한이 없습니다.\n"
-                    "학생회, 학부생, 재학생, 신입생 역할이 필요합니다."
+                    "학생회, 재학생, 신입생 역할이 필요합니다."
                 ),
                 ephemeral=True,
             )

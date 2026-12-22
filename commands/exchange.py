@@ -33,7 +33,7 @@ from view.pagination_view import PaginationView, build_purchase_lines
 
 log = logging.getLogger("lumia-campus-bot.exchange")
 
-REQUIRED_ROLES = {"학생회", "학부생", "재학생", "신입생"}
+REQUIRED_ROLES = {"학생회", "재학생", "신입생"}
 
 _DASHBOARD_ID_PATH = Path(__file__).resolve().parent.parent / "data" / "dashboard_message.json"
 
@@ -328,7 +328,7 @@ async def _handle_buy_start(interaction: discord.Interaction) -> None:
         await interaction.followup.send(
             view=_error_view(
                 "구매 권한이 없습니다.\n"
-                "학생회, 학부생, 재학생, 신입생 역할이 필요합니다."
+                "학생회, 재학생, 신입생 역할이 필요합니다."
             ),
             ephemeral=True,
         )
