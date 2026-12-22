@@ -2,8 +2,8 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 from discord.utils import escape_markdown
-from repository.log_repository import *
-from view.pagination_view import *
+from repository.log_repository import get_log, get_product_log
+from view.pagination_view import buyers_view, purchases_view
 from utils.views import info_view
 from commands.exchange import product_name_autocomplete
 class LogSystem(commands.Cog):
@@ -14,21 +14,13 @@ class LogSystem(commands.Cog):
     @app_commands.default_permissions(administrator=True)
     async def get_log_cmd(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True)
-        page_size = 20
-        result, total_count = await get_log(interaction.user.id, page=1, page_size=page_size)
+        result, total_count = await get_log(interaction.user.id)
         if not result:
             await interaction.followup.send(
                 view=info_view("구매 내역이 없습니다."), ephemeral=True
             )
             return
-        total_pages = (total_count + page_size - 1) // page_size
-        pview = PaginationView(
-            interaction.user.id,
-            interaction.user.display_name,
-            1,
-            total_pages,
-            build_purchase_lines(result, 1, page_size),
-        )
+        pview = purchases_view(interaction.user.id, interaction.user.display_name, result, total_count)
         pview.message = await interaction.followup.send(view=pview, ephemeral=True)
 
     @app_commands.command(name="구매이력_조회", description="다른 유저의 구매 내역을 확인합니다.")
@@ -36,22 +28,14 @@ class LogSystem(commands.Cog):
     @app_commands.default_permissions(administrator=True)
     async def get_user_log_cmd(self, interaction: discord.Interaction, member: discord.Member):
         await interaction.response.defer(ephemeral=True)
-        page_size = 20
-        result, total_count = await get_log(member.id, page=1, page_size=page_size)
+        result, total_count = await get_log(member.id)
         if not result:
             await interaction.followup.send(
                 view=info_view(f"**{escape_markdown(member.display_name)}**님의 구매 내역이 없습니다."),
                 ephemeral=True,
             )
             return
-        total_pages = (total_count + page_size - 1) // page_size
-        pview = PaginationView(
-            member.id,
-            member.display_name,
-            1,
-            total_pages,
-            build_purchase_lines(result, 1, page_size),
-        )
+        pview = purchases_view(member.id, member.display_name, result, total_count)
         pview.message = await interaction.followup.send(view=pview, ephemeral=True)
 
     @app_commands.command(name="상품별_이력조회", description="상품별 구매 내역을 확인합니다.")
@@ -60,16 +44,14 @@ class LogSystem(commands.Cog):
     @app_commands.default_permissions(administrator=True)
     async def get_product_log_cmd(self, interaction: discord.Interaction, name: str):
         await interaction.response.defer(ephemeral=True)
-        page_size = 20
-        result, total_count = await get_product_log(name, page=1, page_size=page_size)
+        result, total_count = await get_product_log(name)
         if not result:
             await interaction.followup.send(
                 view=info_view(f"**{escape_markdown(name)}**의 구매 내역이 없습니다."),
                 ephemeral=True,
             )
             return
-        total_pages = (total_count + page_size - 1) // page_size
-        pview = ProductPaginationView(name, 1, total_pages, build_buyer_lines(result, 1, page_size))
+        pview = buyers_view(name, result, total_count)
         pview.message = await interaction.followup.send(view=pview, ephemeral=True)
 
 async def setup(bot: commands.Bot) -> None:

@@ -29,7 +29,7 @@ from repository.product_repository import (
     fetch_user_coupon,
 )
 from repository.log_repository import get_log
-from view.pagination_view import PaginationView, build_purchase_lines
+from view.pagination_view import purchases_view
 
 log = logging.getLogger("lumia-campus-bot.exchange")
 
@@ -291,10 +291,7 @@ async def _handle_my_purchases(interaction: discord.Interaction) -> None:
         )
         return
 
-    total_pages = max(1, (count + 19) // 20)
-    pagination_view = PaginationView(
-        member.id, _get_nickname(member), 1, total_pages, build_purchase_lines(result, 1)
-    )
+    pagination_view = purchases_view(member.id, _get_nickname(member), result, count)
     pagination_view.message = await interaction.followup.send(view=pagination_view, ephemeral=True)
 
 

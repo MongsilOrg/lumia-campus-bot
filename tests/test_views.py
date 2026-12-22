@@ -12,7 +12,7 @@ from commands.product_commands import MAX_PRODUCTS
 from conftest import button, text_of
 from utils.views import ExpiringLayoutView
 from view import pagination_view
-from view.pagination_view import PaginationView, ProductPaginationView
+from view.pagination_view import buyers_view, purchases_view
 
 
 @pytest.fixture
@@ -31,7 +31,7 @@ def manager(monkeypatch):
 async def test_page_moves_from_shown_page(interaction, monkeypatch):
     get_log = AsyncMock(return_value=([["아이콘", "CODE"]], 60))
     monkeypatch.setattr(pagination_view, "get_log", get_log)
-    view = PaginationView(1, "이름", 1, 3)
+    view = purchases_view(1, "이름", [["아이콘", "CODE"]], 60)
     await button(view, "다음").callback(interaction)
     interaction.response.defer.assert_awaited_once()
     assert get_log.await_args.kwargs["page"] == 2
@@ -44,14 +44,14 @@ async def test_double_click_moves_one_page(interaction, monkeypatch):
         return [["아이콘", "CODE"]], 60
 
     monkeypatch.setattr(pagination_view, "get_log", get_log)
-    item = button(PaginationView(1, "이름", 1, 3), "다음")
+    item = button(purchases_view(1, "이름", [["아이콘", "CODE"]], 60), "다음")
     await asyncio.gather(item.callback(interaction), item.callback(interaction))
     assert len(interaction.sent) == 1
 
 
 async def test_failed_page_move_keeps_page(interaction, monkeypatch):
     monkeypatch.setattr(pagination_view, "get_product_log", AsyncMock(side_effect=httpx.ReadTimeout("t")))
-    view = ProductPaginationView("아이콘", 1, 3)
+    view = buyers_view("아이콘", [["이름"]], 60)
     item = button(view, "다음")
     for _ in range(2):
         with pytest.raises(httpx.ReadTimeout):
