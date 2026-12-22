@@ -5,7 +5,14 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 from discord.utils import escape_markdown
-from repository.product_repository import *
+from repository.product_repository import (
+    add_product,
+    buy_product,
+    delete_product,
+    extract_coupon_code,
+    fetch_product,
+    fetch_products_with_stock,
+)
 from commands.exchange import (
     refresh_dashboard,
     _has_required_role,

@@ -5,7 +5,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 from discord.utils import escape_markdown
-from repository.user_repository import *
+from repository.user_repository import add_user, delete_user
 from utils.views import error_view, success_view, warn_view
 
 log = logging.getLogger("lumia-campus-bot.users")

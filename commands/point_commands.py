@@ -4,7 +4,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 from discord.utils import escape_markdown
-from repository.point_repository import *
+from repository.point_repository import fetch_point, minus_point, plus_point, update_point
 from commands.exchange import _handle_point_check
 from utils.views import error_view, success_view, warn_view, info_view, pt
 
