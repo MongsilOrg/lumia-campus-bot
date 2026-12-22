@@ -1,4 +1,8 @@
+import logging
+
 import discord
+
+log = logging.getLogger("lumia-campus-bot.views")
 
 
 def view(text: str, colour: discord.Colour) -> discord.ui.LayoutView:
@@ -43,7 +47,16 @@ async def send_error(
         pass
 
 
-class ExpiringLayoutView(discord.ui.LayoutView):
+class SafeLayoutView(discord.ui.LayoutView):
+    """버튼이나 선택 메뉴 처리 중 예외가 나면 누른 사람에게 알리는 LayoutView."""
+
+    async def on_error(self, interaction: discord.Interaction, error: Exception, item: discord.ui.Item) -> None:
+        name = getattr(item, "label", None) or getattr(item, "placeholder", None) or type(item).__name__
+        log.error("[화면] %s 처리 실패: user=%s", name, interaction.user.id, exc_info=error)
+        await send_error(interaction)
+
+
+class ExpiringLayoutView(SafeLayoutView):
     """시간이 지나면 버튼을 비활성화하는 LayoutView. 보낸 뒤 message 지정 필요."""
 
     message: discord.Message | discord.WebhookMessage | None = None

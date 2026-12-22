@@ -1,12 +1,8 @@
-import logging
-
 import discord
 from discord.utils import escape_markdown
 
 from repository.log_repository import get_log, get_product_log
-from utils.views import ExpiringLayoutView, send_error
-
-log = logging.getLogger("lumia-campus-bot.pagination")
+from utils.views import ExpiringLayoutView
 
 
 def build_purchase_lines(result, page, page_size=20):
@@ -53,36 +49,29 @@ class PaginationView(ExpiringLayoutView):
 
         container = discord.ui.Container(accent_colour=discord.Colour.blurple())
         container.add_item(discord.ui.TextDisplay(
-            f"## 📋 {escape_markdown(owner_name)}님의 구매 내역\n"
+            f"## {escape_markdown(owner_name)}님의 구매 내역\n"
             f"{lines}\n"
             f"-# 페이지 {current_page} / {total_pages}"
         ))
 
         async def on_prev(interaction: discord.Interaction):
-            if self.page > 1:
-                self.page -= 1
-                await self._update(interaction)
+            await self._update(interaction, self.page - 1)
 
         async def on_next(interaction: discord.Interaction):
-            if self.page < self.total:
-                self.page += 1
-                await self._update(interaction)
+            await self._update(interaction, self.page + 1)
 
         container.add_item(_page_buttons(current_page, total_pages, on_prev, on_next))
         self.add_item(container)
 
-    async def _update(self, interaction: discord.Interaction):
-        result, _ = await get_log(self.user_id, page=self.page)
+    async def _update(self, interaction: discord.Interaction, page: int):
+        await interaction.response.defer()
+        result, _ = await get_log(self.user_id, page=page)
         new_view = PaginationView(
-            self.user_id, self.owner_name, self.page, self.total, build_purchase_lines(result, self.page)
+            self.user_id, self.owner_name, page, self.total, build_purchase_lines(result, page)
         )
         new_view.message = self.message
         self.stop()
-        await interaction.response.edit_message(view=new_view)
-
-    async def on_error(self, interaction: discord.Interaction, error: Exception, item) -> None:
-        log.error("[구매이력] 페이지 이동 실패: user=%s", self.user_id, exc_info=error)
-        await send_error(interaction)
+        await interaction.edit_original_response(view=new_view)
 
 
 class ProductPaginationView(ExpiringLayoutView):
@@ -93,34 +82,27 @@ class ProductPaginationView(ExpiringLayoutView):
         self.total = total_pages
         container = discord.ui.Container(accent_colour=discord.Colour.blurple())
         container.add_item(discord.ui.TextDisplay(
-            f"## 📋 {escape_markdown(product_name)} 구매자 목록\n"
+            f"## {escape_markdown(product_name)} 구매자 목록\n"
             f"{lines}\n"
             f"-# 페이지 {current_page} / {total_pages}"
         ))
 
         async def on_prev(interaction: discord.Interaction):
-            if self.page > 1:
-                self.page -= 1
-                await self._update(interaction)
+            await self._update(interaction, self.page - 1)
 
         async def on_next(interaction: discord.Interaction):
-            if self.page < self.total:
-                self.page += 1
-                await self._update(interaction)
+            await self._update(interaction, self.page + 1)
 
         container.add_item(_page_buttons(current_page, total_pages, on_prev, on_next))
         self.add_item(container)
 
-    async def _update(self, interaction: discord.Interaction):
-        result, count = await get_product_log(self.product_name, page=self.page)
+    async def _update(self, interaction: discord.Interaction, page: int):
+        await interaction.response.defer()
+        result, count = await get_product_log(self.product_name, page=page)
         total_pages = max(1, (count + 19) // 20)
         new_view = ProductPaginationView(
-            self.product_name, self.page, total_pages, build_buyer_lines(result, self.page)
+            self.product_name, page, total_pages, build_buyer_lines(result, page)
         )
         new_view.message = self.message
         self.stop()
-        await interaction.response.edit_message(view=new_view)
-
-    async def on_error(self, interaction: discord.Interaction, error: Exception, item) -> None:
-        log.error("[상품별 이력] 페이지 이동 실패: product=%s", self.product_name, exc_info=error)
-        await send_error(interaction)
+        await interaction.edit_original_response(view=new_view)

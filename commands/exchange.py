@@ -15,6 +15,7 @@ from utils.config import get_config
 from utils.views import (
     pt,
     ExpiringLayoutView,
+    SafeLayoutView,
     view as _view,
     loading_view as _loading_view,
     error_view as _error_view,
@@ -146,7 +147,7 @@ async def purchase_result_view(
 # ── 대시보드 (채널 상주, 영구) ──
 
 
-class DashboardView(discord.ui.LayoutView):
+class DashboardView(SafeLayoutView):
     def __init__(self, products=None, stock=None):
         super().__init__(timeout=None)
         if products is not None:
