@@ -27,7 +27,7 @@ sentry_sdk.init(dsn=os.getenv("SENTRY_DSN", ""), traces_sample_rate=0.1, before_
 import logging
 from service.superbase import init_supabase
 import discord
-from discord.ext import commands, tasks
+from discord.ext import commands
 
 from utils.config import get_config
 from utils.views import send_error
@@ -45,59 +45,58 @@ discord.VoiceClient.warn_nacl = False
 discord.VoiceClient.warn_dave = False
 
 
-def main() -> None:
-    cfg = get_config()
+EXTENSIONS = (
+    "commands.exchange",
+    "commands.point_commands",
+    "commands.user_commands",
+    "commands.log_commands",
+    "commands.product_commands",
+    "commands.nick_change_commands",
+)
 
-    intents = discord.Intents.default()
-    intents.members = True
 
-    bot = commands.Bot(command_prefix="!", intents=intents)
+class LumiaBot(commands.Bot):
+    def __init__(self, guild_id: int) -> None:
+        super().__init__(
+            command_prefix=commands.when_mentioned,
+            help_command=None,
+            intents=discord.Intents(guilds=True),
+            allowed_mentions=discord.AllowedMentions.none(),
+        )
+        self._guild = discord.Object(id=guild_id)
+        self.tree.error(on_app_command_error)
 
-    # Supabase 무료 프로젝트는 일주일간 DB 요청이 적으면 일시정지됨
-    @tasks.loop(hours=4)
-    async def keep_supabase_awake():
+    async def setup_hook(self) -> None:
+        # repository 모듈이 import 시점에 클라이언트를 가져가므로 확장보다 먼저 실행
+        await init_supabase()
+        for ext in EXTENSIONS:
+            await self.load_extension(ext)
+        self.tree.copy_global_to(guild=self._guild)
         try:
-            client = await init_supabase()
-            await client.table("products").select("product_name").limit(1).execute()
-        except Exception:
-            log.warning("Supabase 일시정지 방지 조회 실패", exc_info=True)
-
-    @bot.tree.error
-    async def on_app_command_error(interaction: discord.Interaction, error: discord.app_commands.AppCommandError):
-        name = interaction.command.qualified_name if interaction.command else "?"
-        log.error("[명령] /%s 처리 실패: user=%s", name, interaction.user.id, exc_info=error)
-        await send_error(interaction)
-
-    @bot.event
-    async def on_ready():
-        log.info("봇 로그인: %s (ID: %s)", bot.user, bot.user.id)
-
-        if not getattr(bot, "_setup_done", False):
-            try:
-                await init_supabase()
-                for ext in (
-                    "commands.exchange",
-                    "commands.point_commands",
-                    "commands.user_commands",
-                    "commands.log_commands",
-                    "commands.product_commands",
-                    "commands.nick_change_commands",
-                ):
-                    if ext not in bot.extensions:
-                        await bot.load_extension(ext)
-                guild = discord.Object(id=cfg.GUILD_ID)
-                bot.tree.copy_global_to(guild=guild)
-                await bot.tree.sync(guild=guild)
-            except Exception:
-                log.exception("초기 설정 실패, 다음 on_ready에서 다시 시도")
-                return
-            bot._setup_done = True
+            await self.tree.sync(guild=self._guild)
+        except discord.HTTPException:
+            # 전에 동기화한 명령은 Discord에 남아 있어 봇은 계속 실행
+            log.exception("슬래시 커맨드 동기화 실패")
+        else:
             log.info("슬래시 커맨드 동기화 완료")
 
-        if not keep_supabase_awake.is_running():
-            keep_supabase_awake.start()
+    async def on_ready(self) -> None:
+        log.info("봇 로그인: %s (ID: %s)", self.user, self.user.id)
 
-    bot.run(cfg.BOT_TOKEN, log_handler=None)
+
+async def on_app_command_error(interaction: discord.Interaction, error: discord.app_commands.AppCommandError) -> None:
+    name = interaction.command.qualified_name if interaction.command else "?"
+    log.error("[명령] /%s 처리 실패: user=%s", name, interaction.user.id, exc_info=error)
+    if isinstance(getattr(error, "original", None), discord.HTTPException):
+        # 처리는 끝나고 결과 전송만 실패했을 수 있음
+        await send_error(interaction, "결과를 표시하지 못했습니다.\n요청이 처리됐는지 확인한 뒤 다시 시도해주세요.")
+    else:
+        await send_error(interaction)
+
+
+def main() -> None:
+    cfg = get_config()
+    LumiaBot(cfg.GUILD_ID).run(cfg.BOT_TOKEN, log_handler=None)
 
 
 if __name__ == "__main__":

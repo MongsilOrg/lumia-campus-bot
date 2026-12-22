@@ -8,7 +8,7 @@ from pathlib import Path
 
 import discord
 from discord import app_commands
-from discord.ext import commands
+from discord.ext import commands, tasks
 from discord.utils import escape_markdown
 
 from utils.config import get_config
@@ -49,6 +49,10 @@ _BUY_ERRORS = {
         "재고가 없습니다.\n관리자에게 문의해주세요.",
 }
 _ALREADY_BOUGHT = "이미 구매하신 상품입니다."
+
+# 조회가 이 횟수만큼 연달아 실패하면 ERROR로 남겨 Sentry로 알림
+_WATCH_MINUTES = 10
+_WATCH_FAILURES = 3
 
 
 # ── 유틸 ──
@@ -544,6 +548,35 @@ class _DashboardManager(commands.Cog):
         self.bot = bot
         self._lock = asyncio.Lock()
         self._pending = False
+        self._shown = None
+        self._failures = 0
+        self._render_failed = False
+
+    async def cog_unload(self) -> None:
+        self.watch_products.cancel()
+
+    @commands.Cog.listener()
+    async def on_ready(self) -> None:
+        await self.ensure_dashboard()
+        if not self.watch_products.is_running():
+            self.watch_products.start()
+
+    # 쿠폰은 Supabase에서 직접 추가하므로 주기적으로 재고를 확인. 무료 프로젝트의 일시정지도 이 조회로 막음
+    @tasks.loop(minutes=_WATCH_MINUTES)
+    async def watch_products(self) -> None:
+        try:
+            current = await fetch_products_with_stock()
+        except Exception:
+            self._failures += 1
+            log.warning("Supabase 조회 실패 (연속 %d회)", self._failures, exc_info=True)
+            if self._failures == _WATCH_FAILURES:
+                log.error("Supabase 조회가 연달아 실패해 구매와 포인트 기능이 동작하지 않음. 프로젝트 일시정지 여부 확인 필요")
+            return
+        if self._failures >= _WATCH_FAILURES:
+            log.info("Supabase 조회 복구")
+        self._failures = 0
+        if current != self._shown:
+            await self.ensure_dashboard()
 
     async def ensure_dashboard(self) -> None:
         """대시보드를 갱신한다. 갱신 중에 받은 요청은 끝난 뒤 한 번으로 합친다."""
@@ -556,8 +589,12 @@ class _DashboardManager(commands.Cog):
                 self._pending = False
                 try:
                     await self._render()
+                    self._render_failed = False
                 except Exception:
-                    log.exception("대시보드 갱신 실패")
+                    # 주기 확인이 계속 다시 시도하므로 ERROR는 처음 한 번만
+                    level = logging.WARNING if self._render_failed else logging.ERROR
+                    log.log(level, "대시보드 갱신 실패", exc_info=True)
+                    self._render_failed = True
 
     async def _render(self) -> None:
         cfg = get_config()
@@ -566,9 +603,13 @@ class _DashboardManager(commands.Cog):
             log.warning("대시보드 채널을 찾을 수 없습니다 (ID: %s)", cfg.DASHBOARD_CHANNEL_ID)
             return
 
-        products, stock = await fetch_products_with_stock()
+        current = await fetch_products_with_stock()
+        products, stock = current
         view = DashboardView(products=products, stock=stock)
+        await self._post(channel, view)
+        self._shown = current
 
+    async def _post(self, channel: discord.TextChannel, view: DashboardView) -> None:
         message_id = _load_dashboard_id()
         if message_id:
             try:
@@ -592,6 +633,4 @@ class _DashboardManager(commands.Cog):
 
 async def setup(bot: commands.Bot) -> None:
     bot.add_view(DashboardView())
-    cog = _DashboardManager(bot)
-    await bot.add_cog(cog)
-    await cog.ensure_dashboard()
+    await bot.add_cog(_DashboardManager(bot))
