@@ -72,6 +72,7 @@ async def test_dashboard_fits_component_limit():
     assert view.total_children_count <= 40
     assert r"상품\_0" in text_of(view)
     assert view.is_persistent()
+    assert button(view, "상품 구매")
 
 
 async def test_watch_edits_only_when_stock_changes(manager):

@@ -1,6 +1,7 @@
 import asyncio
 from unittest.mock import AsyncMock, MagicMock
 
+import discord
 import httpx
 import pytest
 
@@ -90,3 +91,27 @@ async def test_extract_timeout_asks_to_check_history(rpc, interaction, monkeypat
     await ProductSystem.extract_coupon_code_cmd.callback(MagicMock(), interaction, PRODUCT)
     assert "/구매이력" in interaction.last
     assert "다시 시도" not in interaction.last
+
+
+async def test_buy_from_dashboard(rpc, interaction, member, monkeypatch):
+    monkeypatch.setattr(exchange, "fetch_point", AsyncMock(return_value=1000))
+    monkeypatch.setattr(exchange, "fetch_products_with_stock", AsyncMock(
+        return_value=([[PRODUCT, 100, None], ["품절 상품", 100, None]], {PRODUCT: 3, "품절 상품": 0})))
+    await exchange._handle_buy_start(interaction)
+    select = next(i for i in interaction.sent[-1].walk_children() if isinstance(i, discord.ui.Select))
+    assert [o.value for o in select.options] == [PRODUCT]
+
+    select._values = [PRODUCT]
+    pick = Interaction(member)
+    await select.callback(pick)
+    assert "구매 후 포인트: **900P**" in pick.last
+
+    confirm = Interaction(member)
+    await button(pick.sent[-1], "구매하기").callback(confirm)
+    assert "ABCD-1234" in confirm.last
+
+
+async def test_purchase_history_lists_rows(interaction, monkeypatch):
+    monkeypatch.setattr(exchange, "get_log", AsyncMock(return_value=([["아이콘_1", "CODE"]], 1)))
+    await exchange._handle_my_purchases(interaction)
+    assert interaction.last == "## 홍\\*길동님의 구매 내역\n1. **아이콘\\_1** `CODE`\n-# 페이지 1 / 1"
