@@ -46,7 +46,6 @@ async def fetch_product():
     return [[data['product_name'], data['product_cost'], data.get('product_image')] for data in response.data]
 
 # 상품추가
-# return [id : int , name : str]
 async def add_product(product_name , price , con , image_url = None):
     data = {
         "product_name" : product_name,
@@ -54,18 +53,14 @@ async def add_product(product_name , price , con , image_url = None):
         "product_image" : image_url,
         "constructor" : con,
     }
-    res = await supabase.table("products").insert(data).execute()
-    return [res.data[0]['id'],res.data[0]['product_name']] if res else None
+    await supabase.table("products").insert(data).execute()
 
 # 상품 삭제
 # return product_name : str
 async def delete_product(product_name):
     res = await supabase.table("products").delete().eq("product_name", product_name).execute()
-    if res.data and len(res.data) > 0:
-        return res.data[0]['product_name']
-    else:
-        return None
-    
+    return res.data[0]['product_name'] if res.data else None
+
 # 상품 구매
 # return 
 # 상품이 없을 경우 = '주문하신 상품은 존재하지 않습니다 관리자에게 문의 주세요'

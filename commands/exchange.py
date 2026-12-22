@@ -107,8 +107,7 @@ async def purchase_result_view(
     """buy_product 결과를 화면으로 바꾼다. 두 번째 값은 새로 구매했는지 여부."""
     nickname = escape_markdown(_get_nickname(member))
     product = escape_markdown(product_name)
-    status = result[0] if result else None
-    points = result[1] if result else None
+    status, points = result
 
     if status == _ALREADY_BOUGHT:
         try:
@@ -155,10 +154,6 @@ class DashboardView(SafeLayoutView):
     def __init__(self, products=None, stock=None):
         super().__init__(timeout=None)
         if products is not None:
-            stock = stock or {}
-            existing = list(self.children)
-            self.clear_items()
-
             container = discord.ui.Container(accent_colour=discord.Colour.blurple())
             container.add_item(
                 discord.ui.TextDisplay(
@@ -184,9 +179,9 @@ class DashboardView(SafeLayoutView):
                     )
                 else:
                     container.add_item(text)
+            self.clear_items()
             self.add_item(container)
-            for child in existing:
-                self.add_item(child)
+            self.add_item(self.row)
 
     row: discord.ui.ActionRow[DashboardView] = discord.ui.ActionRow()
 
@@ -221,21 +216,26 @@ class DashboardView(SafeLayoutView):
         await _handle_my_purchases(interaction)
 
 
+async def _open_reply(interaction: discord.Interaction) -> discord.Member | None:
+    """본인에게만 보이는 응답을 시작하고 누른 멤버 반환. 계속할 수 없으면 None"""
+    try:
+        await interaction.response.defer(ephemeral=True)
+    except discord.NotFound:
+        return None
+    if isinstance(interaction.user, discord.Member):
+        return interaction.user
+    await interaction.followup.send(
+        view=_error_view("서버 멤버 정보를 확인할 수 없습니다.\n서버 채널에서 다시 시도해주세요."), ephemeral=True
+    )
+    return None
+
+
 # ── 포인트 조회 ──
 
 
 async def _handle_point_check(interaction: discord.Interaction) -> None:
-    try:
-        if not interaction.response.is_done():
-            await interaction.response.defer(ephemeral=True)
-    except discord.NotFound:
-        return
-
-    member = interaction.user
-    if not isinstance(member, discord.Member):
-        await interaction.followup.send(
-            view=_error_view("서버 멤버 정보를 확인할 수 없습니다.\n서버 채널에서 다시 시도해주세요."), ephemeral=True
-        )
+    member = await _open_reply(interaction)
+    if member is None:
         return
 
     try:
@@ -272,17 +272,8 @@ async def _handle_point_check(interaction: discord.Interaction) -> None:
 
 
 async def _handle_my_purchases(interaction: discord.Interaction) -> None:
-    try:
-        if not interaction.response.is_done():
-            await interaction.response.defer(ephemeral=True)
-    except discord.NotFound:
-        return
-
-    member = interaction.user
-    if not isinstance(member, discord.Member):
-        await interaction.followup.send(
-            view=_error_view("서버 멤버 정보를 확인할 수 없습니다.\n서버 채널에서 다시 시도해주세요."), ephemeral=True
-        )
+    member = await _open_reply(interaction)
+    if member is None:
         return
 
     try:
@@ -311,17 +302,8 @@ async def _handle_my_purchases(interaction: discord.Interaction) -> None:
 
 
 async def _handle_buy_start(interaction: discord.Interaction) -> None:
-    try:
-        if not interaction.response.is_done():
-            await interaction.response.defer(ephemeral=True)
-    except discord.NotFound:
-        return
-
-    member = interaction.user
-    if not isinstance(member, discord.Member):
-        await interaction.followup.send(
-            view=_error_view("서버 멤버 정보를 확인할 수 없습니다.\n서버 채널에서 다시 시도해주세요."), ephemeral=True
-        )
+    member = await _open_reply(interaction)
+    if member is None:
         return
 
     if not _has_required_role(member):
@@ -394,13 +376,6 @@ def _make_product_select_view(
         if select_interaction.user.id != member_id:
             return
         selected_name = select.values[0]
-        selected_qty = stock.get(selected_name, 0)
-        if selected_qty == 0:
-            await select_interaction.response.send_message(
-                view=_error_view("품절된 상품입니다.\n다른 상품을 선택해주세요."),
-                ephemeral=True,
-            )
-            return
         selected_cost = next(
             cost for name, cost, _img in products if name == selected_name
         )
@@ -409,10 +384,7 @@ def _make_product_select_view(
             member, nickname, selected_name, selected_cost, points
         )
         confirm_view.message = view.message
-        if not select_interaction.response.is_done():
-            await select_interaction.response.edit_message(view=confirm_view)
-        else:
-            await select_interaction.edit_original_response(view=confirm_view)
+        await select_interaction.response.edit_message(view=confirm_view)
 
     select.callback = on_select
     row.add_item(select)
@@ -462,28 +434,18 @@ def _make_buy_confirm_view(
         if btn_interaction.user.id != member_id:
             return
         view.stop()
-        if not btn_interaction.response.is_done():
-            await btn_interaction.response.edit_message(
-                view=_loading_view("구매를 처리하고 있습니다.")
-            )
-        else:
-            await btn_interaction.edit_original_response(
-                view=_loading_view("구매를 처리하고 있습니다.")
-            )
+        await btn_interaction.response.edit_message(
+            view=_loading_view("구매를 처리하고 있습니다.")
+        )
         await _handle_buy_confirm(btn_interaction, member, product_name)
 
     async def on_cancel(btn_interaction: discord.Interaction):
         if btn_interaction.user.id != member_id:
             return
         view.stop()
-        if not btn_interaction.response.is_done():
-            await btn_interaction.response.edit_message(
-                view=_view("구매가 취소되었습니다.", discord.Colour.greyple())
-            )
-        else:
-            await btn_interaction.edit_original_response(
-                view=_view("구매가 취소되었습니다.", discord.Colour.greyple())
-            )
+        await btn_interaction.response.edit_message(
+            view=_view("구매가 취소되었습니다.", discord.Colour.greyple())
+        )
 
     confirm_btn.callback = on_confirm
     cancel_btn.callback = on_cancel
@@ -599,7 +561,7 @@ class _DashboardManager(commands.Cog):
     async def _render(self) -> None:
         cfg = get_config()
         channel = self.bot.get_channel(cfg.DASHBOARD_CHANNEL_ID)
-        if not channel or not isinstance(channel, discord.TextChannel):
+        if not isinstance(channel, discord.TextChannel):
             log.warning("대시보드 채널을 찾을 수 없습니다 (ID: %s)", cfg.DASHBOARD_CHANNEL_ID)
             return
 
