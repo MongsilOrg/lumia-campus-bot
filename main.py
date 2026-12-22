@@ -21,7 +21,8 @@ def _sentry_before_send(event, hint):
     return event
 
 
-sentry_sdk.init(dsn=os.getenv("SENTRY_DSN", ""), traces_sample_rate=0.1, before_send=_sentry_before_send)
+# 지역 변수에 쿠폰 코드와 이메일이 들어 있어 보내지 않음
+sentry_sdk.init(dsn=os.getenv("SENTRY_DSN", ""), traces_sample_rate=0.1, before_send=_sentry_before_send, include_local_variables=False)
 
 import logging
 from service.superbase import init_supabase
