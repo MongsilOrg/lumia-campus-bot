@@ -3,7 +3,7 @@ from __future__ import annotations
 import sentry_sdk, os
 from dotenv import load_dotenv
 
-# utils.config 를 import 하기 전이라 여기서 .env 를 읽어야 DSN 이 빈 문자열로 설정되지 않음
+# Sentry DSN과 service.superbase가 import 시점에 환경 변수를 읽어 맨 앞에서 실행
 load_dotenv()
 
 
