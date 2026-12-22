@@ -1,6 +1,13 @@
 import asyncio
+import logging
 
+from repository.point_repository import fetch_point
 from service.superbase import supabase
+
+# 쿠폰 배정은 한 번에 하나씩 처리. 봇은 한 프로세스에서만 실행됨
+_issue_lock = asyncio.Lock()
+
+log = logging.getLogger("lumia-campus-bot.products")
 
 
 async def _count_stock(product_name):
@@ -33,6 +40,7 @@ async def fetch_product():
     response = (
         await supabase.table("products")
         .select("*")
+        .order("id")
         .execute()
     )
     return [[data['product_name'], data['product_cost'], data.get('product_image')] for data in response.data]
@@ -63,13 +71,17 @@ async def delete_product(product_name):
 # 상품이 없을 경우 = '주문하신 상품은 존재하지 않습니다 관리자에게 문의 주세요'
 # 포인트가 부족할 경우 = '포인트가 부족합니다.'
 # 재고가 없을 경우 = '재고가 없습니다 관리자에게 문의 주세요'
-# return = [coupon code : str , point : int]
+# return = [coupon code : str , point : int | None]
 async def buy_product(user_id , product_name):
-    from repository.point_repository import fetch_point
-    res = await supabase.rpc("buy_product", {'u_id': user_id, 'p_name': product_name}).execute()
-    point = await fetch_point(user_id)
-    data = res.data
-    return [data,point] if res else None
+    async with _issue_lock:
+        res = await supabase.rpc("buy_product", {'u_id': user_id, 'p_name': product_name}).execute()
+    try:
+        point = await fetch_point(user_id)
+    except Exception:
+        # 이미 끝난 구매를 실패로 처리하지 않음
+        log.warning("[구매] 잔여 포인트 조회 실패: user=%s", user_id, exc_info=True)
+        point = None
+    return [res.data, point]
 
 # 쿠폰 코드 추출
 # 관리자들이 쿠폰 코드를 추출 할 때 사용 혹은 무료 코드도 사용 가능함.
@@ -77,9 +89,9 @@ async def buy_product(user_id , product_name):
 # 재고가 없는 경우 = '재고가 없습니다'
 # return = coupon code : str
 async def extract_coupon_code(user_id , product_name):
-    res = await supabase.rpc("extract_code", {'u_id': user_id, 'p_name': product_name}).execute()
-    data = res.data
-    return data if res else None
+    async with _issue_lock:
+        res = await supabase.rpc("extract_code", {'u_id': user_id, 'p_name': product_name}).execute()
+    return res.data
 
 # 유저가 이미 구매한 쿠폰 코드 조회
 # return coupon_code : str | None

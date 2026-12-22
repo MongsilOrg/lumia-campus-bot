@@ -43,7 +43,7 @@ _BUY_ERRORS = {
     "주문하신 상품은 존재하지 않습니다 관리자에게 문의 주세요":
         "상품을 찾을 수 없습니다.\n관리자에게 문의해주세요.",
     "포인트가 부족합니다.":
-        "포인트가 부족합니다.\n/포인트로 보유 포인트를 확인해주세요.",
+        "포인트가 부족합니다.\n교환소의 포인트 조회 버튼으로 보유 포인트를 확인해주세요.",
     "재고가 없습니다 관리자에게 문의 주세요":
         "재고가 없습니다.\n관리자에게 문의해주세요.",
 }
@@ -85,9 +85,15 @@ def _coupon_view(
     heading: str, message: str, code: str, points, colour: discord.Colour
 ) -> discord.ui.LayoutView:
     return _view(
-        f"## {heading}\n\n{message}\n```\n{code}\n```\n잔여 포인트: **{pt(points)}**",
+        f"## {heading}\n\n{message}\n```\n{code}\n```"
+        + ("" if points is None else f"\n잔여 포인트: **{pt(points)}**"),
         colour,
     )
+
+
+def buy_unconfirmed_view() -> discord.ui.LayoutView:
+    # 응답을 못 받아도 구매는 끝났을 수 있음
+    return _error_view("구매 결과를 확인하지 못했습니다.\n구매 내역을 확인한 뒤 다시 시도해주세요.")
 
 
 async def purchase_result_view(
@@ -121,7 +127,8 @@ async def purchase_result_view(
         return _error_view(_BUY_ERRORS[status]), False
 
     if not is_coupon_code(status):
-        log.error("[구매] 예상치 못한 RPC 결과: user=%s product=%s result=%r", member.id, product_name, result)
+        # 형식이 다른 쿠폰 코드일 수 있어 값은 남기지 않음
+        log.error("[구매] 예상치 못한 RPC 결과: user=%s product=%s type=%s", member.id, product_name, type(status).__name__)
         return _error_view(
             "구매 결과를 확인하지 못했습니다.\n구매 내역을 확인하고 관리자에게 문의해주세요."
         ), False
@@ -156,12 +163,13 @@ class DashboardView(discord.ui.LayoutView):
             container.add_item(discord.ui.Separator(spacing=discord.SeparatorSpacing.small, visible=True))
             for name, cost, image in products:
                 qty = stock.get(name, 0)
+                label = escape_markdown(name)
                 if qty == 0:
                     stock_text = "-# 품절"
-                    text = discord.ui.TextDisplay(f"~~**{name}**~~ ~~{pt(cost)}~~\n{stock_text}")
+                    text = discord.ui.TextDisplay(f"~~**{label}**~~ ~~{pt(cost)}~~\n{stock_text}")
                 else:
                     stock_text = f"-# 재고 {qty}개"
-                    text = discord.ui.TextDisplay(f"**{name}** {pt(cost)}\n{stock_text}")
+                    text = discord.ui.TextDisplay(f"**{label}** {pt(cost)}\n{stock_text}")
                 if image:
                     container.add_item(
                         discord.ui.Section(
@@ -493,10 +501,8 @@ async def _handle_buy_confirm(
     try:
         result = await buy_product(member.id, product_name)
     except Exception:
-        log.exception("[구매] 예상치 못한 오류")
-        await interaction.edit_original_response(
-            view=_error_view("구매 처리 중 오류가 발생했습니다.\n다시 시도해주세요.")
-        )
+        log.exception("[구매] 실패: user=%s product=%s", member.id, product_name)
+        await interaction.edit_original_response(view=buy_unconfirmed_view())
         return
 
     result_view, purchased = await purchase_result_view(member, product_name, result)
