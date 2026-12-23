@@ -325,6 +325,19 @@ async def _handle_buy_start(interaction: discord.Interaction, product_name: str 
     if product_name is not None and product_name not in [p[0] for p in products]:
         await interaction.followup.send(view=_error_view("상품을 찾을 수 없습니다."), ephemeral=True)
         return
+    if product_name is not None:
+        # 이미 산 상품이 품절이거나 포인트가 모자라도 쿠폰을 보여 줌
+        try:
+            code = await fetch_user_coupon(member.id, product_name)
+        except Exception:
+            log.exception("[구매] 구매한 쿠폰 조회 실패")
+            code = None
+        if code:
+            view = _coupon_view(
+                "이미 구매한 상품", escape_markdown(product_name), code, points, discord.Colour.blue()
+            )
+            await interaction.followup.send(view=view, ephemeral=True)
+            return
     if product_name is not None and not stock.get(product_name):
         await interaction.followup.send(view=_error_view("재고가 없습니다."), ephemeral=True)
         return

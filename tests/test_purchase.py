@@ -118,8 +118,18 @@ async def test_buy_command_confirms_first(rpc, interaction, monkeypatch, stock, 
     products = [] if stock is None else [[PRODUCT, 100, None]]
     monkeypatch.setattr(exchange, "fetch_point", AsyncMock(return_value=1000))
     monkeypatch.setattr(exchange, "fetch_products_with_stock", AsyncMock(return_value=(products, stock or {})))
+    monkeypatch.setattr(exchange, "fetch_user_coupon", AsyncMock(return_value=None))
     await ProductSystem.buy_product_cmd.callback(MagicMock(), interaction, PRODUCT)
     assert text in interaction.last
+    assert rpc.peak == 0
+
+
+async def test_buy_command_shows_coupon_of_sold_out_product(rpc, interaction, monkeypatch):
+    monkeypatch.setattr(exchange, "fetch_point", AsyncMock(return_value=0))
+    monkeypatch.setattr(exchange, "fetch_products_with_stock", AsyncMock(return_value=([[PRODUCT, 100, None]], {PRODUCT: 0})))
+    monkeypatch.setattr(exchange, "fetch_user_coupon", AsyncMock(return_value="OLD-CODE"))
+    await ProductSystem.buy_product_cmd.callback(MagicMock(), interaction, PRODUCT)
+    assert "OLD-CODE" in interaction.last
     assert rpc.peak == 0
 
 
