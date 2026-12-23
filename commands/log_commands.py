@@ -20,7 +20,7 @@ class LogSystem(commands.Cog):
                 view=info_view("구매 내역이 없습니다."), ephemeral=True
             )
             return
-        pview = purchases_view(interaction.user.id, interaction.user.display_name, result, total_count)
+        pview = purchases_view(interaction.user.id, None, result, total_count)
         pview.message = await interaction.followup.send(view=pview, ephemeral=True)
 
     @app_commands.command(name="구매이력_조회", description="다른 유저의 구매 내역을 확인합니다.")

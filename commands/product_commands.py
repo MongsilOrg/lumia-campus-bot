@@ -7,7 +7,6 @@ from discord.ext import commands
 from discord.utils import escape_markdown
 from repository.product_repository import (
     add_product,
-    buy_product,
     delete_product,
     extract_coupon_code,
     fetch_product,
@@ -15,11 +14,9 @@ from repository.product_repository import (
 )
 from commands.exchange import (
     refresh_dashboard,
-    _has_required_role,
-    buy_unconfirmed_view,
+    _handle_buy_start,
     is_coupon_code,
     product_name_autocomplete,
-    purchase_result_view,
 )
 from utils.views import error_view, success_view, warn_view, info_view, pt
 
@@ -44,7 +41,7 @@ class ProductSystem(commands.Cog):
                 view=info_view("등록된 상품이 없습니다."), ephemeral=True
             )
             return
-        text = "## 상품 목록\n\n"
+        text = "## 상품 목록\n"
         for name, cost, _image in result:
             qty = stock.get(name, 0)
             stock_text = "품절" if qty == 0 else f"재고 {qty}개"
@@ -124,27 +121,7 @@ class ProductSystem(commands.Cog):
     @app_commands.describe(name="구매할 상품")
     @app_commands.autocomplete(name=product_name_autocomplete)
     async def buy_product_cmd(self, interaction: discord.Interaction, name: str):
-        await interaction.response.defer(ephemeral=True)
-        member = interaction.user
-        if not isinstance(member, discord.Member) or not _has_required_role(member):
-            await interaction.followup.send(
-                view=error_view(
-                    "구매 권한이 없습니다.\n"
-                    "학생회, 재학생, 신입생 역할이 필요합니다."
-                ),
-                ephemeral=True,
-            )
-            return
-        try:
-            result = await buy_product(interaction.user.id, name)
-        except Exception:
-            log.exception("[구매] 실패: user=%s product=%s", interaction.user.id, name)
-            await interaction.followup.send(view=buy_unconfirmed_view(), ephemeral=True)
-            return
-        result_view, purchased = await purchase_result_view(member, name, result)
-        await interaction.followup.send(view=result_view, ephemeral=True)
-        if purchased:
-            await refresh_dashboard(self.bot)
+        await _handle_buy_start(interaction, name)
 
     @app_commands.command(name="쿠폰_추출", description="상품의 쿠폰 코드를 추출합니다.")
     @app_commands.describe(name="쿠폰 코드를 추출할 상품")

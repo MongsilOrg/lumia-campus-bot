@@ -58,10 +58,6 @@ _WATCH_FAILURES = 3
 # ── 유틸 ──
 
 
-def _get_nickname(member: discord.Member) -> str:
-    return member.nick or member.global_name or member.name
-
-
 def _has_required_role(member: discord.Member) -> bool:
     return any(role.name in REQUIRED_ROLES for role in member.roles)
 
@@ -87,11 +83,11 @@ async def product_name_autocomplete(
 
 
 def _coupon_view(
-    heading: str, message: str, code: str, points, colour: discord.Colour
+    heading: str, product: str, code: str, points, colour: discord.Colour
 ) -> discord.ui.LayoutView:
     return _view(
-        f"## {heading}\n\n{message}\n```\n{code}\n```"
-        + ("" if points is None else f"\n잔여 포인트: **{pt(points)}**"),
+        f"## {heading}\n**{product}**\n```\n{code}\n```"
+        + ("" if points is None else f"\n잔여 포인트 **{pt(points)}**"),
         colour,
     )
 
@@ -105,7 +101,6 @@ async def purchase_result_view(
     member: discord.Member, product_name: str, result
 ) -> tuple[discord.ui.LayoutView, bool]:
     """buy_product 결과를 화면으로 바꾼다. 두 번째 값은 새로 구매했는지 여부."""
-    nickname = escape_markdown(_get_nickname(member))
     product = escape_markdown(product_name)
     status, points = result
 
@@ -120,8 +115,8 @@ async def purchase_result_view(
                 "이미 구매한 상품이지만 쿠폰을 불러오지 못했습니다.\n구매 내역에서 확인해주세요."
             ), False
         return _coupon_view(
-            "쿠폰 확인",
-            f"**{nickname}**님, 이미 구매한 **{product}** 쿠폰입니다.",
+            "이미 구매한 상품",
+            product,
             code,
             points,
             discord.Colour.blue(),
@@ -140,7 +135,7 @@ async def purchase_result_view(
     log.info("[구매] 완료: user=%s product=%s 잔여=%sP", member.id, product_name, points)
     return _coupon_view(
         "구매 완료",
-        f"**{nickname}**님의 **{product}** 쿠폰이 발급되었습니다.",
+        product,
         status,
         points,
         discord.Colour.green(),
@@ -157,7 +152,7 @@ class DashboardView(SafeLayoutView):
             container = discord.ui.Container(accent_colour=discord.Colour.blurple())
             container.add_item(
                 discord.ui.TextDisplay(
-                    "# 루미아 교환소"
+                    "## 루미아 교환소"
                 )
             )
             container.add_item(discord.ui.Separator(spacing=discord.SeparatorSpacing.small, visible=True))
@@ -180,20 +175,10 @@ class DashboardView(SafeLayoutView):
                 else:
                     container.add_item(text)
             self.clear_items()
+            container.add_item(self.row)
             self.add_item(container)
-            self.add_item(self.row)
 
     row: discord.ui.ActionRow[DashboardView] = discord.ui.ActionRow()
-
-    @row.button(
-        label="포인트 조회",
-        custom_id="dashboard:point_check",
-        style=discord.ButtonStyle.secondary,
-    )
-    async def point_check_button(
-        self, interaction: discord.Interaction, button: discord.ui.Button
-    ):
-        await _handle_point_check(interaction)
 
     @row.button(
         label="상품 구매",
@@ -204,6 +189,16 @@ class DashboardView(SafeLayoutView):
         self, interaction: discord.Interaction, button: discord.ui.Button
     ):
         await _handle_buy_start(interaction)
+
+    @row.button(
+        label="포인트 조회",
+        custom_id="dashboard:point_check",
+        style=discord.ButtonStyle.secondary,
+    )
+    async def point_check_button(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ):
+        await _handle_point_check(interaction)
 
     @row.button(
         label="구매 내역",
@@ -256,15 +251,8 @@ async def _handle_point_check(interaction: discord.Interaction) -> None:
         )
         return
 
-    nickname = escape_markdown(_get_nickname(member))
     await interaction.followup.send(
-        view=_view(
-            f"## 포인트 조회\n\n"
-            f"**{nickname}**님의 보유 포인트\n"
-            f"# {pt(points)}",
-            discord.Colour.blue(),
-        ),
-        ephemeral=True,
+        view=_info_view(f"보유 포인트\n## {pt(points)}"), ephemeral=True
     )
 
 
@@ -291,14 +279,15 @@ async def _handle_my_purchases(interaction: discord.Interaction) -> None:
         )
         return
 
-    pagination_view = purchases_view(member.id, _get_nickname(member), result, count)
+    pagination_view = purchases_view(member.id, None, result, count)
     pagination_view.message = await interaction.followup.send(view=pagination_view, ephemeral=True)
 
 
 # ── 상품 구매 시작 ──
 
 
-async def _handle_buy_start(interaction: discord.Interaction) -> None:
+async def _handle_buy_start(interaction: discord.Interaction, product_name: str | None = None) -> None:
+    """상품 선택 화면을 보낸다. 상품 이름을 받으면 그 상품의 확인 화면부터 보낸다."""
     member = await _open_reply(interaction)
     if member is None:
         return
@@ -333,6 +322,13 @@ async def _handle_buy_start(interaction: discord.Interaction) -> None:
         )
         return
 
+    if product_name is not None and product_name not in [p[0] for p in products]:
+        await interaction.followup.send(view=_error_view("상품을 찾을 수 없습니다."), ephemeral=True)
+        return
+    if product_name is not None and not stock.get(product_name):
+        await interaction.followup.send(view=_error_view("재고가 없습니다."), ephemeral=True)
+        return
+
     products = [p for p in products if stock.get(p[0], 0) > 0]
     if not products:
         await interaction.followup.send(
@@ -340,8 +336,11 @@ async def _handle_buy_start(interaction: discord.Interaction) -> None:
         )
         return
 
-    select_view = _make_product_select_view(member, products, points, stock)
-    select_view.message = await interaction.followup.send(view=select_view, ephemeral=True)
+    if product_name is None:
+        view = _make_product_select_view(member, products, points, stock)
+    else:
+        view = _make_buy_confirm_view(member, products, product_name, points, stock)
+    view.message = await interaction.followup.send(view=view, ephemeral=True)
 
 
 # ── 상품 선택 View ──
@@ -352,13 +351,12 @@ def _make_product_select_view(
 ) -> discord.ui.LayoutView:
     view = ExpiringLayoutView(timeout=180)
     member_id = member.id
-    nickname = escape_markdown(_get_nickname(member))
 
     container = discord.ui.Container(accent_colour=discord.Colour.blurple())
     container.add_item(
         discord.ui.TextDisplay(
-            f"## 상품 구매\n\n"
-            f"보유 포인트: **{pt(points)}**"
+            f"## 상품 구매\n"
+            f"보유 포인트 **{pt(points)}**"
         )
     )
 
@@ -367,19 +365,14 @@ def _make_product_select_view(
     for name, cost, _image in products:
         desc = f"{pt(cost)}, 재고 {stock[name]}개"
         options.append(discord.SelectOption(label=name, description=desc, value=name))
-    select = discord.ui.Select(placeholder="상품을 선택해주세요", options=options)
+    select = discord.ui.Select(placeholder="상품 선택", options=options)
 
     async def on_select(select_interaction: discord.Interaction):
         if select_interaction.user.id != member_id:
             return
         selected_name = select.values[0]
-        selected_cost = next(
-            cost for name, cost, _img in products if name == selected_name
-        )
         view.stop()
-        confirm_view = _make_buy_confirm_view(
-            member, nickname, selected_name, selected_cost, points
-        )
+        confirm_view = _make_buy_confirm_view(member, products, selected_name, points, stock)
         confirm_view.message = view.message
         await select_interaction.response.edit_message(view=confirm_view)
 
@@ -396,35 +389,32 @@ def _make_product_select_view(
 
 def _make_buy_confirm_view(
     member: discord.Member,
-    nickname: str,
+    products: list,
     product_name: str,
-    product_cost: int,
     points: int,
+    stock: dict,
 ) -> discord.ui.LayoutView:
     view = ExpiringLayoutView(timeout=180)
     member_id = member.id
+    product_cost = next(cost for name, cost, _image in products if name == product_name)
     insufficient = points < product_cost
 
+    after = f"{pt(product_cost - points)} 부족" if insufficient else f"구매 후 {pt(points - product_cost)}"
     text = (
-        f"## 구매 확인\n\n"
-        f"상품: **{escape_markdown(product_name)}**\n"
-        f"상품 가격: **{pt(product_cost)}**\n"
-        f"보유 포인트: **{pt(points)}**"
+        f"## {escape_markdown(product_name)}\n"
+        f"**{pt(product_cost)}**\n"
+        f"-# 보유 {pt(points)}, {after}"
     )
-    if insufficient:
-        text += f"\n-# {pt(product_cost - points)} 부족"
-    else:
-        text += f"\n구매 후 포인트: **{pt(points - product_cost)}**"
 
     container = discord.ui.Container(accent_colour=discord.Colour.blurple())
     container.add_item(discord.ui.TextDisplay(text))
 
     row = discord.ui.ActionRow()
     confirm_btn = discord.ui.Button(
-        label="구매하기", style=discord.ButtonStyle.success, disabled=insufficient
+        label="구매", style=discord.ButtonStyle.primary, disabled=insufficient
     )
-    cancel_btn = discord.ui.Button(
-        label="취소", style=discord.ButtonStyle.secondary
+    back_btn = discord.ui.Button(
+        label="다른 상품", style=discord.ButtonStyle.secondary
     )
 
     async def on_confirm(btn_interaction: discord.Interaction):
@@ -436,18 +426,18 @@ def _make_buy_confirm_view(
         )
         await _handle_buy_confirm(btn_interaction, member, product_name)
 
-    async def on_cancel(btn_interaction: discord.Interaction):
+    async def on_back(btn_interaction: discord.Interaction):
         if btn_interaction.user.id != member_id:
             return
         view.stop()
-        await btn_interaction.response.edit_message(
-            view=_view("구매가 취소되었습니다.", discord.Colour.greyple())
-        )
+        select_view = _make_product_select_view(member, products, points, stock)
+        select_view.message = view.message
+        await btn_interaction.response.edit_message(view=select_view)
 
     confirm_btn.callback = on_confirm
-    cancel_btn.callback = on_cancel
+    back_btn.callback = on_back
     row.add_item(confirm_btn)
-    row.add_item(cancel_btn)
+    row.add_item(back_btn)
     container.add_item(row)
     view.add_item(container)
 

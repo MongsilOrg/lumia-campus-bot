@@ -22,10 +22,11 @@ class PaginationView(ExpiringLayoutView):
         lines = "\n".join(f"{i}. {line(row)}" for i, row in enumerate(rows, start=start))
         container = discord.ui.Container(accent_colour=discord.Colour.blurple())
         container.add_item(discord.ui.TextDisplay(
-            f"## {heading}\n"
-            f"{lines}\n"
-            f"-# 페이지 {page} / {total_pages}"
+            f"## {heading}\n{lines}" + (f"\n-# {page} / {total_pages}" if total_pages > 1 else "")
         ))
+        self.add_item(container)
+        if total_pages == 1:
+            return
 
         async def on_prev(interaction: discord.Interaction):
             await self._update(interaction, self.page - 1)
@@ -33,12 +34,11 @@ class PaginationView(ExpiringLayoutView):
         async def on_next(interaction: discord.Interaction):
             await self._update(interaction, self.page + 1)
 
-        prev_btn = discord.ui.Button(label="이전", style=discord.ButtonStyle.primary, disabled=page <= 1)
-        next_btn = discord.ui.Button(label="다음", style=discord.ButtonStyle.primary, disabled=page >= total_pages)
+        prev_btn = discord.ui.Button(label="이전", style=discord.ButtonStyle.secondary, disabled=page <= 1)
+        next_btn = discord.ui.Button(label="다음", style=discord.ButtonStyle.secondary, disabled=page >= total_pages)
         prev_btn.callback = on_prev
         next_btn.callback = on_next
         container.add_item(discord.ui.ActionRow(prev_btn, next_btn))
-        self.add_item(container)
 
     async def _update(self, interaction: discord.Interaction, page: int):
         await interaction.response.defer()
@@ -54,7 +54,7 @@ class PaginationView(ExpiringLayoutView):
 
 def purchases_view(user_id, owner_name, rows, count) -> PaginationView:
     return PaginationView(
-        f"{escape_markdown(owner_name)}님의 구매 내역",
+        f"{escape_markdown(owner_name)}님의 구매 내역" if owner_name else "구매 내역",
         partial(get_log, user_id),
         lambda row: f"**{escape_markdown(row[0])}** `{row[1]}`",
         rows, count,

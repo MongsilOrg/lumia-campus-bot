@@ -35,7 +35,7 @@ async def test_page_moves_from_shown_page(interaction, monkeypatch):
     await button(view, "다음").callback(interaction)
     interaction.response.defer.assert_awaited_once()
     assert get_log.await_args.kwargs["page"] == 2
-    assert "페이지 2 / 3" in interaction.last
+    assert "2 / 3" in interaction.last
 
 
 async def test_double_click_moves_one_page(interaction, monkeypatch):

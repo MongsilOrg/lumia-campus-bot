@@ -54,10 +54,6 @@ async def test_timeout_asks_to_check_history_first(rpc, interaction, member):
     await exchange._handle_buy_confirm(interaction, member, PRODUCT)
     assert "구매 내역을 확인한 뒤" in interaction.last
 
-    cmd = Interaction(member)
-    await ProductSystem.buy_product_cmd.callback(MagicMock(), cmd, PRODUCT)
-    assert "구매 내역을 확인한 뒤" in cmd.last
-
 
 @pytest.mark.parametrize("status", list(exchange._BUY_ERRORS))
 async def test_rejected_purchase(member, status):
@@ -81,8 +77,8 @@ async def test_unknown_result_is_not_logged(member, caplog):
 
 
 async def test_confirm_disabled_when_points_are_short(member):
-    view = exchange._make_buy_confirm_view(member, "이름", PRODUCT, 100, 99)
-    assert button(view, "구매하기").disabled
+    view = exchange._make_buy_confirm_view(member, [[PRODUCT, 100, None]], PRODUCT, 99, {PRODUCT: 1})
+    assert button(view, "구매").disabled
 
 
 async def test_extract_timeout_asks_to_check_history(rpc, interaction, monkeypatch):
@@ -104,14 +100,30 @@ async def test_buy_from_dashboard(rpc, interaction, member, monkeypatch):
     select._values = [PRODUCT]
     pick = Interaction(member)
     await select.callback(pick)
-    assert "구매 후 포인트: **900P**" in pick.last
+    assert "구매 후 900P" in pick.last
+
+    back = Interaction(member)
+    await button(pick.sent[-1], "다른 상품").callback(back)
+    assert back.last.startswith("## 상품 구매")
 
     confirm = Interaction(member)
-    await button(pick.sent[-1], "구매하기").callback(confirm)
+    await button(pick.sent[-1], "구매").callback(confirm)
     assert "ABCD-1234" in confirm.last
+
+
+@pytest.mark.parametrize("stock, text", [
+    ({PRODUCT: 3}, "구매 후 900P"), ({PRODUCT: 0}, "재고가 없습니다."), (None, "상품을 찾을 수 없습니다."),
+])
+async def test_buy_command_confirms_first(rpc, interaction, monkeypatch, stock, text):
+    products = [] if stock is None else [[PRODUCT, 100, None]]
+    monkeypatch.setattr(exchange, "fetch_point", AsyncMock(return_value=1000))
+    monkeypatch.setattr(exchange, "fetch_products_with_stock", AsyncMock(return_value=(products, stock or {})))
+    await ProductSystem.buy_product_cmd.callback(MagicMock(), interaction, PRODUCT)
+    assert text in interaction.last
+    assert rpc.peak == 0
 
 
 async def test_purchase_history_lists_rows(interaction, monkeypatch):
     monkeypatch.setattr(exchange, "get_log", AsyncMock(return_value=([["아이콘_1", "CODE"]], 1)))
     await exchange._handle_my_purchases(interaction)
-    assert interaction.last == "## 홍\\*길동님의 구매 내역\n1. **아이콘\\_1** `CODE`\n-# 페이지 1 / 1"
+    assert interaction.last == "## 구매 내역\n1. **아이콘\\_1** `CODE`"
